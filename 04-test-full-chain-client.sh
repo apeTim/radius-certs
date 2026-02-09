@@ -3,9 +3,6 @@
 # Выполняется на: VM3 (Ubuntu клиент) - 194.87.118.63
 # Проверяет: связность, сертификаты, TLS, аутентификацию через RadSec
 
-# НЕ используем set -e, чтобы скрипт продолжал выполнение при ошибках отдельных тестов
-
-# Цвета для вывода
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -17,12 +14,10 @@ log_warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
 log_error() { echo -e "${RED}[FAIL]${NC} $1"; }
 log_step() { echo -e "${BLUE}[STEP]${NC} $1"; }
 
-# Конфигурация
 FREERADIUS_IP="5.129.200.169"
 OPENWRT_IP="89.169.190.204"
 CA_CERT="/etc/ssl/radsec/ca.pem"
 
-# Счётчики
 PASSED=0
 FAILED=0
 

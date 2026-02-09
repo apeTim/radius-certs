@@ -5,7 +5,6 @@
 
 set -e
 
-# Цвета для вывода (POSIX-совместимые)
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -25,18 +24,15 @@ opkg update
 
 log_info "Установка необходимых пакетов..."
 
-# Удаляем базовый wpad если есть (конфликтует с wpad-openssl)
 opkg remove wpad-basic-wolfssl 2>/dev/null || true
 opkg remove wpad-basic-mbedtls 2>/dev/null || true
 opkg remove wpad-basic 2>/dev/null || true
 
-# Устанавливаем полный wpad с поддержкой Enterprise
 opkg install wpad-openssl || {
     log_error "Не удалось установить wpad-openssl"
     exit 1
 }
 
-# Устанавливаем radsecproxy
 opkg install radsecproxy || {
     log_error "Не удалось установить radsecproxy"
     exit 1
@@ -79,7 +75,6 @@ fi
 
 log_info "Все сертификаты на месте"
 
-# Установка правильных прав
 chmod 600 "$CERT_DIR/client.key"
 chmod 644 "$CERT_DIR/ca.pem" "$CERT_DIR/client.pem"
 
@@ -88,7 +83,6 @@ chmod 644 "$CERT_DIR/ca.pem" "$CERT_DIR/client.pem"
 # ============================================
 log_info "Настройка radsecproxy..."
 
-# Создаем резервную копию
 if [ -f /etc/radsecproxy.conf ]; then
     cp /etc/radsecproxy.conf /etc/radsecproxy.conf.bak
 fi
@@ -145,17 +139,14 @@ RADSECCONF
 # ============================================
 log_info "Настройка Wi-Fi с WPA2-Enterprise..."
 
-# Удаляем существующие wifi-iface конфигурации
 uci delete wireless.default_radio0 2>/dev/null || true
 uci delete wireless.wpa_enterprise 2>/dev/null || true
 
-# Включаем радио
 uci set wireless.radio0.disabled='0'
 uci set wireless.radio0.channel='6'
 uci set wireless.radio0.htmode='HT20'
 uci set wireless.radio0.country='RU'
 
-# Создаем интерфейс WPA2-Enterprise
 uci set wireless.wpa_enterprise=wifi-iface
 uci set wireless.wpa_enterprise.device='radio0'
 uci set wireless.wpa_enterprise.mode='ap'
@@ -177,7 +168,6 @@ uci commit wireless
 # ============================================
 log_info "Настройка firewall..."
 
-# Проверяем, не добавлено ли уже правило
 RULE_EXISTS=$(uci show firewall | grep "Allow-RadSec-Out" || true)
 if [ -z "$RULE_EXISTS" ]; then
     uci add firewall rule
@@ -228,21 +218,17 @@ chmod +x /etc/init.d/radsecproxy
 # ============================================
 log_info "Запуск сервисов..."
 
-# Включаем и запускаем radsecproxy
 /etc/init.d/radsecproxy enable
 /etc/init.d/radsecproxy stop 2>/dev/null || true
 /etc/init.d/radsecproxy start
 
-# Перезапуск Wi-Fi
 log_info "Перезапуск Wi-Fi..."
 wifi down
 sleep 2
 wifi up
 
-# Перезапуск firewall
 /etc/init.d/firewall restart
 
-# Проверка запуска radsecproxy
 sleep 3
 if pgrep -f radsecproxy > /dev/null; then
     log_info "radsecproxy успешно запущен"

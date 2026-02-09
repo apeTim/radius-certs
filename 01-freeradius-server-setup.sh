@@ -4,17 +4,15 @@
 
 set -e
 
-# Цвета для вывода
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+NC='\033[0m'
 
 log_info() { echo -e "${GREEN}[INFO]${NC} $1"; }
 log_warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 
-# Проверка прав root
 if [[ $EUID -ne 0 ]]; then
    log_error "Этот скрипт должен запускаться с правами root (sudo)"
    exit 1
@@ -29,7 +27,6 @@ log_info "Установка необходимых пакетов..."
 apt update
 apt install -y freeradius freeradius-utils freeradius-common openssl
 
-# 2. Остановка сервиса перед настройкой
 log_info "Остановка FreeRADIUS для настройки..."
 systemctl stop freeradius || true
 
@@ -39,7 +36,6 @@ systemctl stop freeradius || true
 CERT_DIR="/etc/freeradius/3.0/certs"
 log_info "Генерация сертификатов в $CERT_DIR..."
 
-# Создаем резервную копию существующих сертификатов
 if [[ -f "$CERT_DIR/ca.pem" ]]; then
     log_warn "Обнаружены существующие сертификаты, создаю резервную копию..."
     mkdir -p "$CERT_DIR/backup_$(date +%Y%m%d_%H%M%S)"
@@ -48,7 +44,6 @@ fi
 
 cd "$CERT_DIR"
 
-# --- Создание Root CA ---
 log_info "Создание Root CA..."
 cat > ca.cnf << 'CACNF'
 [req]
@@ -75,7 +70,6 @@ CACNF
 openssl req -x509 -newkey rsa:2048 -keyout ca.key -out ca.pem \
     -days 365 -nodes -config ca.cnf
 
-# --- Создание серверного сертификата ---
 log_info "Создание серверного сертификата..."
 cat > server.cnf << 'SRVCNF'
 [req]
@@ -105,7 +99,6 @@ openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key \
     -CAcreateserial -out server.pem -days 365 \
     -extfile server.cnf -extensions v3_req
 
-# --- Создание клиентского сертификата (для OpenWRT / NAS) ---
 log_info "Создание клиентского сертификата для OpenWRT..."
 cat > client.cnf << 'CLICNF'
 [req]
@@ -135,14 +128,11 @@ openssl x509 -req -in client.csr -CA ca.pem -CAkey ca.key \
     -CAcreateserial -out client.pem -days 365 \
     -extfile client.cnf -extensions v3_req
 
-# Объединяем клиентский сертификат и ключ в один файл
 cat client.pem client.key > client-combined.pem
 
-# Генерация DH-параметров
 log_info "Генерация DH-параметров (может занять несколько минут)..."
 openssl dhparam -out dh 2048
 
-# Права доступа
 chown -R freerad:freerad "$CERT_DIR"
 chmod 640 "$CERT_DIR"/*.key "$CERT_DIR"/*.pem "$CERT_DIR"/dh 2>/dev/null || true
 
@@ -155,12 +145,10 @@ RADDB="/etc/freeradius/3.0"
 
 log_info "Настройка RadSec (TLS virtual server)..."
 
-# Создаем резервную копию оригинального файла
 if [[ -f "$RADDB/sites-available/tls" ]]; then
     cp "$RADDB/sites-available/tls" "$RADDB/sites-available/tls.bak"
 fi
 
-# Настраиваем tls virtual server
 cat > "$RADDB/sites-available/tls" << 'TLSCONF'
 listen {
     ipaddr = *
@@ -203,7 +191,6 @@ clients radsec {
 }
 TLSCONF
 
-# Включаем tls virtual server
 ln -sf "$RADDB/sites-available/tls" "$RADDB/sites-enabled/tls"
 
 # ============================================
@@ -232,11 +219,9 @@ grep -q "^testuser " "$RADDB/users" 2>/dev/null || \
 # ============================================
 log_info "Настройка модуля EAP..."
 
-# Создаем резервную копию (вне mods-enabled чтобы не загружалась дважды)
 mkdir -p "$RADDB/backup"
 cp "$RADDB/mods-enabled/eap" "$RADDB/backup/eap.bak.$(date +%Y%m%d_%H%M%S)" 2>/dev/null || true
 
-# Обновляем пути к сертификатам в EAP
 sed -i 's|private_key_file = .*|private_key_file = ${certdir}/server.key|' \
     "$RADDB/mods-enabled/eap"
 sed -i 's|certificate_file = .*|certificate_file = ${certdir}/server.pem|' \
@@ -273,7 +258,6 @@ log_info "Запуск FreeRADIUS..."
 systemctl enable freeradius
 systemctl start freeradius
 
-# Проверка статуса
 sleep 2
 if systemctl is-active --quiet freeradius; then
     log_info "FreeRADIUS успешно запущен"

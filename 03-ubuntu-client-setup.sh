@@ -5,7 +5,6 @@
 
 set -e
 
-# Цвета для вывода
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -15,7 +14,6 @@ log_info() { echo -e "${GREEN}[INFO]${NC} $1"; }
 log_warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 
-# Проверка прав root
 if [[ $EUID -ne 0 ]]; then
    log_error "Этот скрипт должен запускаться с правами root (sudo)"
    exit 1
@@ -30,7 +28,6 @@ log_info "Установка необходимых пакетов..."
 apt update
 apt install -y wpasupplicant network-manager wireless-tools iw
 
-# Опционально: установка radclient для тестирования
 apt install -y freeradius-utils 2>/dev/null || {
     log_warn "freeradius-utils не установлен (опционально для тестов)"
 }
@@ -41,7 +38,6 @@ apt install -y freeradius-utils 2>/dev/null || {
 CERT_DIR="/etc/ssl/radsec"
 mkdir -p "$CERT_DIR"
 
-# Проверка наличия CA-сертификата
 if [ ! -f "$CERT_DIR/ca.pem" ]; then
     log_warn "CA-сертификат не найден!"
     echo ""
@@ -85,10 +81,8 @@ chmod 600 /etc/wpa_supplicant/wpa_supplicant-wlan0.conf
 # ============================================
 log_info "Создание профиля NetworkManager..."
 
-# Удаляем старый профиль если есть
 nmcli con delete "RadSec-Lab" 2>/dev/null || true
 
-# Определяем имя Wi-Fi интерфейса
 WIFI_IFACE=$(iw dev | grep Interface | awk '{print $2}' | head -1)
 if [ -z "$WIFI_IFACE" ]; then
     WIFI_IFACE="wlan0"
@@ -97,7 +91,6 @@ fi
 
 log_info "Wi-Fi интерфейс: $WIFI_IFACE"
 
-# Создаем профиль подключения
 nmcli con add type wifi ifname "$WIFI_IFACE" con-name "RadSec-Lab" ssid "RadSec-Lab" \
     wifi-sec.key-mgmt wpa-eap \
     802-1x.eap peap \
@@ -149,7 +142,6 @@ CONNECTSCRIPT
 
 chmod +x /usr/local/bin/radsec-connect
 
-# Скрипт отключения
 cat > /usr/local/bin/radsec-disconnect << 'DISCONNECTSCRIPT'
 #!/bin/bash
 # Скрипт отключения от RadSec-Lab
